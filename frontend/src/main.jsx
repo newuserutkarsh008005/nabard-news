@@ -7,6 +7,7 @@ import Overview from './pages/Overview.jsx'
 import { ArticlesPage, DevelopmentsPage, FactsPage, RegulationsPage } from './pages/Research.jsx'
 import { JobsPage, ReportsPage, SettingsPage, SourcesPage } from './pages/Operations.jsx'
 import { useSession } from './store/session.js'
+import { ReaderApp } from './reader/ReaderApp.jsx'
 import './styles.css'
 
 const client = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false, gcTime: 5 * 60_000 } } })
@@ -37,7 +38,7 @@ function NotFound() {
 }
 
 function App() {
-  return <QueryClientProvider client={client}><BrowserRouter><RouteAnnouncer /><Routes><Route path="/access" element={<AccessPage />} /><Route path="/" element={<PrivateRoute><AppShell /></PrivateRoute>}><Route index element={<Overview />} /><Route path="articles" element={<ArticlesPage />} /><Route path="developments" element={<DevelopmentsPage />} /><Route path="developments/:id" element={<DevelopmentsPage />} /><Route path="regulations" element={<RegulationsPage />} /><Route path="facts" element={<FactsPage />} /><Route path="reports" element={<ReportsPage />} /><Route path="sources" element={<SourcesPage />} /><Route path="jobs" element={<JobsPage />} /><Route path="settings" element={<SettingsPage />} /></Route><Route path="*" element={<NotFound />} /></Routes></BrowserRouter></QueryClientProvider>
+  return <QueryClientProvider client={client}><BrowserRouter><RouteAnnouncer /><Routes><Route path="/access" element={<AccessPage />} /><Route path="/reader/*" element={<ReaderApp />} /><Route path="/" element={<PrivateRoute><AppShell /></PrivateRoute>}><Route index element={<Overview />} /><Route path="articles" element={<ArticlesPage />} /><Route path="developments" element={<DevelopmentsPage />} /><Route path="developments/:id" element={<DevelopmentsPage />} /><Route path="regulations" element={<RegulationsPage />} /><Route path="facts" element={<FactsPage />} /><Route path="reports" element={<ReportsPage />} /><Route path="sources" element={<SourcesPage />} /><Route path="jobs" element={<JobsPage />} /><Route path="settings" element={<SettingsPage />} /></Route><Route path="*" element={<NotFound />} /></Routes></BrowserRouter></QueryClientProvider>
 }
 
 createRoot(document.getElementById('root')).render(<React.StrictMode><App /></React.StrictMode>)

@@ -17,7 +17,7 @@ const schema = z.object({
   GEMINI_API_KEY: z.string().min(1).optional(),
   GROQ_API_KEY: z.string().min(1).optional(),
   GEMINI_MODEL: z.string().min(1).max(100).default('gemini-3.5-flash-lite'),
-  GROQ_MODEL: z.string().min(1).max(100).default('llama-3.3-70b-versatile'),
+  GROQ_MODEL: z.string().min(1).max(100).default('openai/gpt-oss-120b'),
   GMAIL_USER: z.string().email().optional(),
   GMAIL_APP_PASSWORD: z.string().min(8).optional(),
   EMAIL_PROVIDER: z.string().trim().toUpperCase().pipe(z.enum(['GMAIL', 'BREVO'])).default('GMAIL'),

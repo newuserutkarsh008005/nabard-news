@@ -35,6 +35,8 @@ import { settingsRepository } from './modules/settings/settings.repository.js'
 import { settingsService } from './modules/settings/settings.service.js'
 import { dashboardRepository } from './modules/dashboard/dashboard.repository.js'
 import { dashboardService } from './modules/dashboard/dashboard.service.js'
+import { readerRepository } from './modules/reader/reader.repository.js'
+import { readerService } from './modules/reader/reader.service.js'
 
 export function createServices(client, { now, adapters = [], aiProviders = [], onAIExecution, emailTransport, emailSender, reportRecipient } = {}) {
   const articles = articleRepository(client)
@@ -96,6 +98,12 @@ export function createServices(client, { now, adapters = [], aiProviders = [], o
     }),
     pdf,
     settings: settingsService({ read: work => databaseCall(() => work(settingsRepository(client))), write: work => transaction(client, settingsRepository, work) }),
-    dashboard: dashboardService(dashboardRepository(client), { ai })
+    dashboard: dashboardService(dashboardRepository(client), { ai }),
+    reader: readerService({
+      dashboard: dashboardService(dashboardRepository(client), { ai }),
+      reports: reportReadService(reportReadRepository(client)),
+      repository: readerRepository(client),
+      ai
+    })
   }
 }

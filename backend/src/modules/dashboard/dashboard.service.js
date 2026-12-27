@@ -38,7 +38,7 @@ export function dashboardService(repository, { ai } = {}) {
   }
   return {
     async developments(input = {}) {
-      const rows = await repository.developments(parseInput(z.strictObject({ limit, status: z.enum(['ACTIVE', 'ARCHIVED']).default('ACTIVE') }), input))
+      const rows = await repository.developments(parseInput(z.strictObject({ limit, status: z.enum(['ACTIVE', 'ARCHIVED']).default('ACTIVE'), since: z.iso.datetime().optional(), until: z.iso.datetime().optional() }), input))
       return withAnalystSummaries(rows)
     },
     async development(rawId) {

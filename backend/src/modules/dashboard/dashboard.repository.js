@@ -1,13 +1,16 @@
 export function dashboardRepository(client) {
   return {
-    developments({ limit, status }) {
+    developments({ limit, status, since, until }) {
+      const articleWindow = since || until ? { article: { publishedAt: { ...(since ? { gte: new Date(since) } : {}), ...(until ? { lt: new Date(until) } : {}) } } } : null
       return client.development.findMany({
-        where: { status }, take: limit,
+        where: { status, ...(articleWindow ? { developmentArticle_development: { some: articleWindow } } : {}) }, take: limit,
         orderBy: [{ relevanceScore: 'desc' }, { lastUpdatedAt: 'desc' }, { id: 'asc' }],
         select: {
           id: true, title: true, summary: true, status: true, relevanceScore: true,
           isRegulatory: true, firstReportedAt: true, lastUpdatedAt: true,
+          primaryCategory: { select: { name: true, slug: true } },
           developmentArticle_development: {
+            ...(articleWindow ? { where: articleWindow } : {}),
             orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }],
             select: {
               isPrimary: true, relationship: true,
@@ -23,13 +26,15 @@ export function dashboardRepository(client) {
         select: {
           id: true, title: true, summary: true, isRegulatory: true, status: true,
           relevanceScore: true, firstReportedAt: true, lastUpdatedAt: true, eventDate: true,
+          primaryCategory: { select: { name: true, slug: true } },
           developmentArticle_development: {
             orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }],
             select: {
               isPrimary: true, relationship: true, createdAt: true,
               article: { select: {
-                id: true, title: true, canonicalUrl: true, publishedAt: true,
-                source: { select: { name: true, type: true } }
+                id: true, title: true, canonicalUrl: true, publishedAt: true, description: true,
+                source: { select: { name: true, type: true, contentPermission: true } },
+                articleVersion_article: { orderBy: { versionNumber: 'desc' }, take: 1, select: { content: true, metadata: true } }
               } }
             }
           },

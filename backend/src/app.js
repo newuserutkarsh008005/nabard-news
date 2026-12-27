@@ -14,6 +14,7 @@ import { privateGate } from './modules/reports/report.routes.js'
 import { dashboardRoutes } from './modules/dashboard/dashboard.routes.js'
 import { sourceRoutes } from './modules/sources/source.routes.js'
 import { publisherAdapters } from './modules/collection/publishers.js'
+import { readerRoutes } from './modules/reader/reader.routes.js'
 
 export function buildApp({ env = process.env, logStream, adapters = [], databaseFactory = createDatabase } = {}) {
   const config = readEnv(env)
@@ -48,6 +49,7 @@ export function buildApp({ env = process.env, logStream, adapters = [], database
   })
   app.register(healthRoutes, { prefix: '/api/v1/health', environment: config.NODE_ENV })
   if (database?.client) {
+    app.register(readerRoutes)
     app.register(reportRoutes, { privateAccessToken: PRIVATE_ACCESS_TOKEN })
     app.register(settingsRoutes, { preHandler: privateGate(PRIVATE_ACCESS_TOKEN) })
     app.register(dashboardRoutes, { preHandler: privateGate(PRIVATE_ACCESS_TOKEN) })

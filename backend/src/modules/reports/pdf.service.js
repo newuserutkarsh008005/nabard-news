@@ -99,7 +99,7 @@ function makeLayout(document) {
 
   const analystPanel = (analysis, title = 'Analyst brief') => {
     if (!analysis) return
-    const startY = document.y + 4
+    const startY = document.y
     const inset = 14
     const innerWidth = width - inset * 2
     label(title, { gap: 2 })
@@ -115,13 +115,10 @@ function makeLayout(document) {
     if (analysis.limitations?.length) {
       paragraph(`Coverage limits  ·  ${analysis.limitations.map(clean).join(' ')}`, { fontSize: 7.5, color: C.muted, gap: 7, width: innerWidth, x: PAGE.margin + inset })
     }
-    const panelHeight = Math.max(58, document.y - startY + 12)
-    document.save()
-    document.roundedRect(PAGE.margin, startY - 5, width, panelHeight, 7).fillAndStroke(C.wash, C.faint)
-    document.rect(PAGE.margin, startY + 3, 3, Math.max(26, panelHeight - 16)).fill(C.teal)
+    const endY = document.y
+    document.save().moveTo(PAGE.margin, startY).lineTo(PAGE.margin, endY).lineWidth(2).strokeColor(C.teal).stroke()
     document.restore()
-    // The panel background is painted after text so preserve the laid-out cursor.
-    document.y += 4
+    document.y += 8
   }
 
   const story = entry => {
@@ -138,8 +135,7 @@ function makeLayout(document) {
     }
     const analyst = entry.analystAnalysis
     if (analyst) {
-      const boxTop = document.y + 8
-      const pad = 10
+      const boxTop = document.y
       const boxWidth = width - 12
       label('Story analyst view', { color: C.teal, gap: 6, x: PAGE.margin + 18, width: boxWidth - 28 })
       for (const [name, value] of [['Technical and sector analysis', analyst.technicalAnalysis], ['Financial analysis', analyst.financialAnalysis]]) {
@@ -152,9 +148,8 @@ function makeLayout(document) {
         for (const signal of analyst.keySignals) text(`•  ${signal}`, { font: 'Helvetica', fontSize: 8, color: C.body, lineGap: 2, gap: 1, x: PAGE.margin + 18, width: boxWidth - 28 })
       }
       if (analyst.limitations?.length) text(`Coverage limits  ·  ${analyst.limitations.map(clean).join(' ')}`, { font: 'Helvetica', fontSize: 7.2, color: C.muted, lineGap: 2, gap: 5, x: PAGE.margin + 18, width: boxWidth - 28 })
-      const boxHeight = document.y - boxTop + pad
-      document.save().roundedRect(PAGE.margin + 6, boxTop, boxWidth, boxHeight, 5).fillAndStroke(C.paleTeal, '#D6E8E5').restore()
-      document.rect(PAGE.margin + 6, boxTop + 8, 2, Math.max(18, boxHeight - 16)).fill(C.teal)
+      const boxBottom = document.y
+      document.save().moveTo(PAGE.margin + 8, boxTop).lineTo(PAGE.margin + 8, boxBottom).lineWidth(1.5).strokeColor(C.teal).stroke().restore()
     }
     if (entry.facts?.length) {
       text('Verified facts', { font: 'Helvetica-Bold', fontSize: 7.2, color: C.navy, gap: 8, lineGap: 0 })
@@ -191,11 +186,7 @@ export function pdfService() {
       document.on('data', chunk => chunks.push(chunk))
       const content = revision.content && typeof revision.content === 'object' ? revision.content : {}
       const layout = makeLayout(document)
-      let firstPage = true
-      document.on('pageAdded', () => {
-        if (firstPage) { firstPage = false; return }
-        layout.drawRunningHeader()
-      })
+      document.on('pageAdded', () => layout.drawRunningHeader())
 
       return new Promise((resolve, reject) => {
         document.on('error', reject)
@@ -212,7 +203,6 @@ export function pdfService() {
         const sections = content.sections && typeof content.sections === 'object' ? content.sections : {}
         const entries = Object.values(sections).flatMap(value => Array.isArray(value) ? value : [])
         const verifiedCount = entries.reduce((sum, entry) => sum + (Array.isArray(entry.facts) ? entry.facts.length : 0), 0)
-        const statsY = document.y + 15
         const gap = 8
         const cardWidth = (layout.width - gap * 3) / 4
         layout.ensure(82)
@@ -225,12 +215,10 @@ export function pdfService() {
 
         const executiveSummary = clean(revision.executiveSummary)
         if (executiveSummary) {
-          const boxTop = document.y + 4
-          layout.label('Executive summary', { gap: 7 })
+          const boxTop = document.y
+          layout.label('Executive summary', { color: C.gold, gap: 7 })
           layout.paragraph(executiveSummary, { fontSize: 10, color: C.ink, gap: 2, lineGap: 3.5 })
-          const boxHeight = document.y - boxTop + 12
-          document.save().roundedRect(PAGE.margin, boxTop - 4, layout.width, boxHeight, 6).fillAndStroke(C.paleGold, '#E8DFC8').restore()
-          document.rect(PAGE.margin, boxTop + 3, 3, Math.max(20, boxHeight - 14)).fill(C.gold)
+          document.save().moveTo(PAGE.margin, document.y + 5).lineTo(PAGE.width - PAGE.margin, document.y + 5).lineWidth(0.8).strokeColor('#E8DFC8').stroke().restore()
           document.y += 10
         }
 

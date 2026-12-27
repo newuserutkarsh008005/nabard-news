@@ -330,9 +330,28 @@ model Development {
   scoreHistory_development       ScoreHistory[]       @relation("ScoreHistory_development")
   fact_development               Fact[]               @relation("Fact_development")
   regulatoryUpdate_development   RegulatoryUpdate[]   @relation("RegulatoryUpdate_development")
+  readerFeedback_development     ReaderFeedback[]     @relation("ReaderFeedback_development")
 
   @@index([status, relevanceScore])
   @@index([primaryCategoryId])
+}
+
+model ReaderFeedback {
+  id            String       @id @default(cuid())
+  readerKeyHash String       @db.VarChar(64)
+  type          String       @db.VarChar(24)
+  developmentId String?
+  rating        Int?
+  title         String?      @db.VarChar(240)
+  url           String?      @db.VarChar(2000)
+  content       String?      @db.VarChar(8000)
+  whyItMatters  String?      @db.VarChar(2000)
+  createdAt     DateTime     @default(now()) @db.Timestamptz(3)
+  development   Development? @relation("ReaderFeedback_development", fields: [developmentId], references: [id], onDelete: SetNull, onUpdate: Restrict)
+
+  @@unique([readerKeyHash, developmentId, type])
+  @@index([readerKeyHash, type, createdAt])
+  @@index([developmentId, type])
 }
 
 model DevelopmentArticle {
