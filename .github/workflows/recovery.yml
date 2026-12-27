@@ -1,0 +1,30 @@
+name: Intelligence recovery
+on:
+  schedule:
+    - cron: '15 3 * * *'
+    - cron: '45 6 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: bfsi-recovery
+  cancel-in-progress: false
+jobs:
+  recover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      NODE_ENV: test
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci --no-audit
+      - run: npm run job -- RECOVERY "recovery-$(date -u +%F)-${{ github.event.schedule || github.run_id }}" '{"jobMinutes":20,"emailMinutes":15,"limit":50}'

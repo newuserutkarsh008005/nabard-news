@@ -1,0 +1,45 @@
+name: Daily intelligence processing
+on:
+  schedule:
+    - cron: '55 1 * * *'
+    - cron: '5 2 * * *'
+    - cron: '15 2 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: bfsi-daily-processing-${{ github.event.schedule || github.run_id }}
+  cancel-in-progress: false
+jobs:
+  process:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      NODE_ENV: test
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      APPROVED_FEEDS: ${{ secrets.APPROVED_FEEDS }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci --no-audit
+      - name: Classify articles
+        if: github.event.schedule == '55 1 * * *' || github.event_name == 'workflow_dispatch'
+        run: npm run job -- ARTICLE_PROCESSING "article-processing-$(date -u +%F)" '{"limit":50}'
+      - name: Cluster developments
+        if: github.event.schedule == '5 2 * * *' || github.event_name == 'workflow_dispatch'
+        run: npm run job -- EVENT_CLUSTERING "event-clustering-$(date -u +%F)" '{"limit":50}'
+      - name: Extract facts
+        if: github.event.schedule == '15 2 * * *' || github.event_name == 'workflow_dispatch'
+        run: npm run job -- FACT_EXTRACTION "fact-extraction-$(date -u +%F)" '{"limit":25}'
+      - name: AI verify facts
+        if: github.event.schedule == '15 2 * * *' || github.event_name == 'workflow_dispatch'
+        run: npm run job -- FACT_VERIFICATION "fact-verification-$(date -u +%F)" '{"limit":25}'

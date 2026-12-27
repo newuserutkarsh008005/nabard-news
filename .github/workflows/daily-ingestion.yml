@@ -1,0 +1,31 @@
+name: Daily source ingestion
+on:
+  schedule:
+    - cron: '45 1 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: bfsi-daily-ingestion
+  cancel-in-progress: false
+jobs:
+  ingest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      NODE_ENV: test
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      APPROVED_FEEDS: ${{ secrets.APPROVED_FEEDS }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci --no-audit
+      - name: Run ingestion job
+        run: npm run job -- SOURCE_INGESTION "source-ingestion-$(date -u +%F)" '{"limit":25}'

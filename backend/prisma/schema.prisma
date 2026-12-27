@@ -1,0 +1,700 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum SourceType {
+  OFFICIAL
+  NEWS
+}
+
+enum SourceStatus {
+  ACTIVE
+  PAUSED
+  DISABLED
+}
+
+enum Permission {
+  UNKNOWN
+  METADATA_ONLY
+  EXCERPTS_ONLY
+  FULL_CONTENT_ALLOWED
+}
+
+enum RunStatus {
+  QUEUED
+  RUNNING
+  COMPLETED
+  PARTIAL
+  FAILED
+  CANCELLED
+  SKIPPED
+}
+
+enum ArticleStatus {
+  DISCOVERED
+  EXTRACTED
+  NORMALIZED
+  PROCESSING
+  PROCESSED
+  REJECTED
+  FAILED
+}
+
+enum FactStatus {
+  UNVERIFIED
+  SUPPORTED
+  CONFLICTED
+  VERIFIED
+  REJECTED
+}
+
+enum ReviewDecision {
+  APPROVE
+  REJECT
+  MARK_CONFLICTING
+  NEEDS_MORE_EVIDENCE
+}
+
+enum RegulatoryStatus {
+  PROPOSED
+  DRAFT
+  APPROVED
+  NOTIFIED
+  EFFECTIVE
+  IMPLEMENTED
+  WITHDRAWN
+  SUPERSEDED
+}
+
+enum AIProvider {
+  GEMINI
+  GROQ
+  RULE_BASED
+}
+
+enum AIStatus {
+  SUCCESS
+  FAILED
+  FALLBACK_USED
+  TIMEOUT
+}
+
+enum JobType {
+  SOURCE_INGESTION
+  ARTICLE_PROCESSING
+  EVENT_CLUSTERING
+  FACT_EXTRACTION
+  FACT_VERIFICATION
+  REPORT_GENERATION
+  EMAIL_DELIVERY
+  RECOVERY
+  MAINTENANCE
+}
+
+enum JobTrigger {
+  SCHEDULED
+  MANUAL
+  RECOVERY
+}
+
+enum ReportType {
+  DAILY
+  WEEKLY
+}
+
+enum ReportStatus {
+  DRAFT
+  PROCESSING
+  READY
+  PUBLISHED
+  FAILED
+}
+
+enum EmailStatus {
+  PENDING
+  SENDING
+  SENT
+  FAILED
+  UNKNOWN
+}
+
+model Source {
+  id                     String            @id @default(cuid())
+  name                   String
+  slug                   String            @unique
+  baseUrl                String
+  type                   SourceType
+  status                 SourceStatus      @default(PAUSED)
+  contentPermission      Permission        @default(UNKNOWN)
+  adapterKey             String
+  config                 Json?
+  priority               Int               @default(50)
+  pollingEnabled         Boolean           @default(false)
+  requestIntervalSec     Int               @default(60)
+  lastAttemptAt          DateTime?         @db.Timestamptz(3)
+  lastSuccessfulAt       DateTime?         @db.Timestamptz(3)
+  updatedAt              DateTime          @default(now()) @updatedAt @db.Timestamptz(3)
+  createdAt              DateTime          @default(now()) @db.Timestamptz(3)
+  sourceRun_source       SourceRun[]       @relation("SourceRun_source")
+  ingestionCursor_source IngestionCursor[] @relation("IngestionCursor_source")
+  article_source         Article[]         @relation("Article_source")
+
+  @@index([status, pollingEnabled])
+}
+
+model SourceRun {
+  id                String    @id @default(cuid())
+  status            RunStatus @default(RUNNING)
+  startedAt         DateTime? @db.Timestamptz(3)
+  completedAt       DateTime? @db.Timestamptz(3)
+  errorMessage      String?
+  discovered        Int       @default(0)
+  inserted          Int       @default(0)
+  duplicates        Int       @default(0)
+  failed            Int       @default(0)
+  metadata          Json?
+  createdAt         DateTime  @default(now()) @db.Timestamptz(3)
+  sourceId          String
+  source            Source    @relation("SourceRun_source", fields: [sourceId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  article_sourceRun Article[] @relation("Article_sourceRun")
+
+  @@index([sourceId, startedAt])
+  @@index([sourceId])
+}
+
+model IngestionCursor {
+  id           String    @id @default(cuid())
+  cursor       String?
+  lastItemDate DateTime? @db.Timestamptz(3)
+  lastRunAt    DateTime? @db.Timestamptz(3)
+  updatedAt    DateTime  @default(now()) @updatedAt @db.Timestamptz(3)
+  createdAt    DateTime  @default(now()) @db.Timestamptz(3)
+  sourceId     String
+  source       Source    @relation("IngestionCursor_source", fields: [sourceId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([sourceId])
+  @@index([sourceId])
+}
+
+model Article {
+  id                         String               @id @default(cuid())
+  canonicalUrl               String
+  originalUrl                String
+  externalId                 String?
+  title                      String
+  normalizedTitle            String
+  author                     String?
+  description                String?
+  language                   String               @default("en")
+  publishedAt                DateTime?            @db.Timestamptz(3)
+  discoveredAt               DateTime             @default(now()) @db.Timestamptz(3)
+  status                     ArticleStatus        @default(DISCOVERED)
+  isRelevant                 Boolean              @default(false)
+  relevanceScore             Decimal?             @db.Decimal(5, 2)
+  relevanceReason            String?
+  rejectionReason            String?
+  contentHash                String?
+  updatedAt                  DateTime             @default(now()) @updatedAt @db.Timestamptz(3)
+  createdAt                  DateTime             @default(now()) @db.Timestamptz(3)
+  sourceId                   String
+  source                     Source               @relation("Article_source", fields: [sourceId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  sourceRunId                String?
+  sourceRun                  SourceRun?           @relation("Article_sourceRun", fields: [sourceRunId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  article_duplicateOf        Article[]            @relation("Article_duplicateOf")
+  duplicateOfId              String?
+  duplicateOf                Article?             @relation("Article_duplicateOf", fields: [duplicateOfId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  articleVersion_article     ArticleVersion[]     @relation("ArticleVersion_article")
+  developmentArticle_article DevelopmentArticle[] @relation("DevelopmentArticle_article")
+  articleEntity_article      ArticleEntity[]      @relation("ArticleEntity_article")
+  reportArticle_article      ReportArticle[]      @relation("ReportArticle_article")
+
+  @@unique([sourceId, canonicalUrl])
+  @@index([sourceId, publishedAt])
+  @@index([status, publishedAt])
+  @@index([contentHash])
+  @@index([normalizedTitle])
+  @@index([sourceId])
+  @@index([sourceRunId])
+  @@index([duplicateOfId])
+}
+
+model ArticleVersion {
+  id                                     String                    @id @default(cuid())
+  versionNumber                          Int
+  title                                  String
+  publisher                              String
+  canonicalUrl                           String
+  author                                 String?
+  publishedAt                            DateTime?                 @db.Timestamptz(3)
+  content                                String?
+  contentHash                            String?
+  metadata                               Json?
+  capturedAt                             DateTime                  @default(now()) @db.Timestamptz(3)
+  createdAt                              DateTime                  @default(now()) @db.Timestamptz(3)
+  articleId                              String
+  article                                Article                   @relation("ArticleVersion_article", fields: [articleId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  articleProcessingRun_articleVersion    ArticleProcessingRun[]    @relation("ArticleProcessingRun_articleVersion")
+  articleCategory_articleVersion         ArticleCategory[]         @relation("ArticleCategory_articleVersion")
+  factEvidence_articleVersion            FactEvidence[]            @relation("FactEvidence_articleVersion")
+  regulatoryStatusHistory_articleVersion RegulatoryStatusHistory[] @relation("RegulatoryStatusHistory_articleVersion")
+  reportArticle_articleVersion           ReportArticle[]           @relation("ReportArticle_articleVersion")
+
+  @@unique([articleId, versionNumber])
+  @@unique([id, articleId])
+  @@index([articleId])
+}
+
+model ArticleProcessingRun {
+  id               String         @id @default(cuid())
+  stage            String
+  status           RunStatus      @default(QUEUED)
+  result           Json?
+  startedAt        DateTime?      @db.Timestamptz(3)
+  completedAt      DateTime?      @db.Timestamptz(3)
+  errorMessage     String?
+  createdAt        DateTime       @default(now()) @db.Timestamptz(3)
+  articleVersionId String
+  articleVersion   ArticleVersion @relation("ArticleProcessingRun_articleVersion", fields: [articleVersionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([articleVersionId, stage])
+  @@index([articleVersionId])
+}
+
+model Category {
+  id          String   @id @default(cuid())
+  name        String
+  slug        String   @unique
+  isActive    Boolean  @default(true)
+  description String?
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+
+  category_parent             Category[]        @relation("Category_parent")
+  parentId                    String?
+  parent                      Category?         @relation("Category_parent", fields: [parentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  articleCategory_category    ArticleCategory[] @relation("ArticleCategory_category")
+  development_primaryCategory Development[]     @relation("Development_primaryCategory")
+
+  @@index([parentId])
+}
+
+model ArticleCategory {
+  id               String         @id @default(cuid())
+  confidence       Decimal?       @db.Decimal(5, 2)
+  ruleVersion      String
+  explanation      String
+  createdAt        DateTime       @default(now()) @db.Timestamptz(3)
+  articleVersionId String
+  articleVersion   ArticleVersion @relation("ArticleCategory_articleVersion", fields: [articleVersionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  categoryId       String
+  category         Category       @relation("ArticleCategory_category", fields: [categoryId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([articleVersionId, categoryId, ruleVersion])
+  @@index([articleVersionId])
+  @@index([categoryId])
+}
+
+model Entity {
+  id                       String              @id @default(cuid())
+  name                     String
+  normalizedName           String
+  entityType               String
+  aliases                  String[]            @default([])
+  description              String?
+  createdAt                DateTime            @default(now()) @db.Timestamptz(3)
+  articleEntity_entity     ArticleEntity[]     @relation("ArticleEntity_entity")
+  developmentEntity_entity DevelopmentEntity[] @relation("DevelopmentEntity_entity")
+
+  @@unique([normalizedName, entityType])
+}
+
+model Development {
+  id                             String               @id @default(cuid())
+  title                          String
+  summary                        String?
+  isRegulatory                   Boolean              @default(false)
+  status                         String               @default("ACTIVE")
+  firstReportedAt                DateTime             @db.Timestamptz(3)
+  lastUpdatedAt                  DateTime?            @db.Timestamptz(3)
+  eventDate                      DateTime?            @db.Date
+  relevanceScore                 Decimal?             @db.Decimal(5, 2)
+  updatedAt                      DateTime             @default(now()) @updatedAt @db.Timestamptz(3)
+  createdAt                      DateTime             @default(now()) @db.Timestamptz(3)
+  primaryCategoryId              String?
+  primaryCategory                Category?            @relation("Development_primaryCategory", fields: [primaryCategoryId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  developmentArticle_development DevelopmentArticle[] @relation("DevelopmentArticle_development")
+  developmentEntity_development  DevelopmentEntity[]  @relation("DevelopmentEntity_development")
+  scoreHistory_development       ScoreHistory[]       @relation("ScoreHistory_development")
+  fact_development               Fact[]               @relation("Fact_development")
+  regulatoryUpdate_development   RegulatoryUpdate[]   @relation("RegulatoryUpdate_development")
+
+  @@index([status, relevanceScore])
+  @@index([primaryCategoryId])
+}
+
+model DevelopmentArticle {
+  id            String      @id @default(cuid())
+  isPrimary     Boolean     @default(false)
+  relationship  String?
+  createdAt     DateTime    @default(now()) @db.Timestamptz(3)
+  developmentId String
+  development   Development @relation("DevelopmentArticle_development", fields: [developmentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  articleId     String
+  article       Article     @relation("DevelopmentArticle_article", fields: [articleId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([developmentId, articleId])
+  @@index([developmentId])
+  @@index([articleId])
+}
+
+model ArticleEntity {
+  id        String   @id @default(cuid())
+  role      String?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  articleId String
+  article   Article  @relation("ArticleEntity_article", fields: [articleId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  entityId  String
+  entity    Entity   @relation("ArticleEntity_entity", fields: [entityId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([articleId, entityId])
+  @@index([articleId])
+  @@index([entityId])
+}
+
+model DevelopmentEntity {
+  id            String      @id @default(cuid())
+  role          String?
+  createdAt     DateTime    @default(now()) @db.Timestamptz(3)
+  developmentId String
+  development   Development @relation("DevelopmentEntity_development", fields: [developmentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  entityId      String
+  entity        Entity      @relation("DevelopmentEntity_entity", fields: [entityId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([developmentId, entityId])
+  @@index([developmentId])
+  @@index([entityId])
+}
+
+model ScoreHistory {
+  id             String   @id @default(cuid())
+  score          Decimal  @db.Decimal(5, 2)
+  components     Json
+  scoringVersion String
+  explanation    String
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+
+  developmentId String
+  development   Development @relation("ScoreHistory_development", fields: [developmentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([developmentId])
+}
+
+model Fact {
+  id                String         @id @default(cuid())
+  statement         String
+  subject           String?
+  predicate         String?
+  objectValue       String?
+  numericValue      Decimal?       @db.Decimal(24, 8)
+  unit              String?
+  currency          String?
+  announcedAt       DateTime?      @db.Timestamptz(3)
+  effectiveAt       DateTime?      @db.Timestamptz(3)
+  status            FactStatus     @default(UNVERIFIED)
+  confidence        Decimal?       @db.Decimal(5, 2)
+  extractedBy       AIProvider?
+  revision          Int            @default(0)
+  updatedAt         DateTime       @default(now()) @updatedAt @db.Timestamptz(3)
+  createdAt         DateTime       @default(now()) @db.Timestamptz(3)
+  developmentId     String?
+  development       Development?   @relation("Fact_development", fields: [developmentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  factEvidence_fact FactEvidence[] @relation("FactEvidence_fact")
+  factReview_fact   FactReview[]   @relation("FactReview_fact")
+
+  @@index([status, createdAt])
+  @@index([developmentId])
+}
+
+model FactEvidence {
+  id                      String           @id @default(cuid())
+  supports                Boolean?
+  assessedBy              String?
+  evidenceType            String
+  excerpt                 String?
+  location                String?
+  capturedAt              DateTime         @default(now()) @db.Timestamptz(3)
+  createdAt               DateTime         @default(now()) @db.Timestamptz(3)
+  factId                  String
+  fact                    Fact             @relation("FactEvidence_fact", fields: [factId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  articleVersionId        String
+  articleVersion          ArticleVersion   @relation("FactEvidence_articleVersion", fields: [articleVersionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  factReview_support      FactReview[]     @relation("FactReview_support")
+  factResolution_evidence FactResolution[] @relation("FactResolution_evidence")
+
+  @@unique([id, factId])
+  @@index([factId])
+  @@index([articleVersionId])
+}
+
+model FactReview {
+  id                    String           @id @default(cuid())
+  reviewer              String
+  reason                String
+  confidence            Decimal?         @db.Decimal(5, 2)
+  decision              ReviewDecision
+  revision              Int
+  createdAt             DateTime         @default(now()) @db.Timestamptz(3)
+  factId                String
+  fact                  Fact             @relation("FactReview_fact", fields: [factId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  supportId             String?
+  support               FactEvidence?    @relation("FactReview_support", fields: [supportId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  factResolution_review FactResolution[] @relation("FactResolution_review")
+
+  @@unique([factId, revision])
+  @@unique([id, factId])
+  @@index([factId])
+  @@index([supportId])
+}
+
+model FactResolution {
+  id         String       @id @default(cuid())
+  factId     String
+  createdAt  DateTime     @default(now()) @db.Timestamptz(3)
+  reviewId   String
+  review     FactReview   @relation("FactResolution_review", fields: [reviewId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  evidenceId String
+  evidence   FactEvidence @relation("FactResolution_evidence", fields: [evidenceId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([reviewId, evidenceId])
+  @@index([reviewId])
+  @@index([evidenceId])
+}
+
+model RegulatoryUpdate {
+  id                                       String                    @id @default(cuid())
+  authority                                String
+  referenceNumber                          String?
+  title                                    String
+  category                                 String
+  summary                                  String?
+  status                                   RegulatoryStatus
+  officialDocumentUrl                      String?
+  publishedAt                              DateTime?                 @db.Timestamptz(3)
+  announcedAt                              DateTime?                 @db.Timestamptz(3)
+  effectiveDate                            DateTime?                 @db.Date
+  complianceDeadline                       DateTime?                 @db.Date
+  updatedAt                                DateTime                  @default(now()) @updatedAt @db.Timestamptz(3)
+  createdAt                                DateTime                  @default(now()) @db.Timestamptz(3)
+  developmentId                            String?
+  development                              Development?              @relation("RegulatoryUpdate_development", fields: [developmentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  regulatoryUpdate_predecessor             RegulatoryUpdate[]        @relation("RegulatoryUpdate_predecessor")
+  predecessorId                            String?
+  predecessor                              RegulatoryUpdate?         @relation("RegulatoryUpdate_predecessor", fields: [predecessorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  regulatoryStatusHistory_regulatoryUpdate RegulatoryStatusHistory[] @relation("RegulatoryStatusHistory_regulatoryUpdate")
+
+  @@index([authority, referenceNumber])
+  @@index([effectiveDate])
+  @@index([developmentId])
+  @@index([predecessorId])
+}
+
+model RegulatoryStatusHistory {
+  id             String            @id @default(cuid())
+  previousStatus RegulatoryStatus?
+  newStatus      RegulatoryStatus
+  reason         String?
+  changedAt      DateTime          @default(now()) @db.Timestamptz(3)
+  createdAt      DateTime          @default(now()) @db.Timestamptz(3)
+
+  regulatoryUpdateId String
+  regulatoryUpdate   RegulatoryUpdate @relation("RegulatoryStatusHistory_regulatoryUpdate", fields: [regulatoryUpdateId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  articleVersionId   String
+  articleVersion     ArticleVersion   @relation("RegulatoryStatusHistory_articleVersion", fields: [articleVersionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([regulatoryUpdateId])
+  @@index([articleVersionId])
+}
+
+model AIExecution {
+  id            String     @id @default(cuid())
+  provider      AIProvider
+  operation     String
+  model         String
+  status        AIStatus
+  entityType    String?
+  entityId      String?
+  promptVersion String?
+  inputTokens   Int        @default(0)
+  outputTokens  Int        @default(0)
+  latencyMs     Int?
+  fallbackUsed  Boolean    @default(false)
+  errorMessage  String?
+  requestHash   String?
+  createdAt     DateTime   @default(now()) @db.Timestamptz(3)
+
+  @@index([provider, createdAt])
+}
+
+model AIUsage {
+  id           String     @id @default(cuid())
+  provider     AIProvider
+  model        String
+  usageDate    DateTime   @db.Date
+  requestCount Int        @default(0)
+  successCount Int        @default(0)
+  failureCount Int        @default(0)
+  inputTokens  BigInt     @default(0)
+  outputTokens BigInt     @default(0)
+  updatedAt    DateTime   @default(now()) @updatedAt @db.Timestamptz(3)
+  createdAt    DateTime   @default(now()) @db.Timestamptz(3)
+
+  @@unique([provider, model, usageDate])
+}
+
+model JobExecution {
+  id                      String       @id @default(cuid())
+  jobType                 JobType
+  status                  RunStatus    @default(QUEUED)
+  trigger                 JobTrigger   @default(SCHEDULED)
+  idempotencyKey          String       @unique
+  attemptCount            Int          @default(0)
+  maxAttempts             Int          @default(3)
+  input                   Json?
+  result                  Json?
+  startedAt               DateTime?    @db.Timestamptz(3)
+  completedAt             DateTime?    @db.Timestamptz(3)
+  errorMessage            String?
+  updatedAt               DateTime     @default(now()) @updatedAt @db.Timestamptz(3)
+  createdAt               DateTime     @default(now()) @db.Timestamptz(3)
+  jobAttempt_jobExecution JobAttempt[] @relation("JobAttempt_jobExecution")
+
+  @@index([status, createdAt])
+}
+
+model JobAttempt {
+  id             String       @id @default(cuid())
+  attemptNumber  Int
+  status         RunStatus
+  metadata       Json?
+  startedAt      DateTime?    @db.Timestamptz(3)
+  completedAt    DateTime?    @db.Timestamptz(3)
+  errorMessage   String?
+  createdAt      DateTime     @default(now()) @db.Timestamptz(3)
+  jobExecutionId String
+  jobExecution   JobExecution @relation("JobAttempt_jobExecution", fields: [jobExecutionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([jobExecutionId, attemptNumber])
+  @@index([jobExecutionId])
+}
+
+model Report {
+  id                    String           @id @default(cuid())
+  type                  ReportType
+  periodStart           DateTime         @db.Date
+  periodEnd             DateTime         @db.Date
+  createdAt             DateTime         @default(now()) @db.Timestamptz(3)
+  reportRevision_report ReportRevision[] @relation("ReportRevision_report")
+
+  @@unique([type, periodStart, periodEnd])
+}
+
+model ReportRevision {
+  id                           String          @id @default(cuid())
+  revisionNumber               Int
+  status                       ReportStatus    @default(DRAFT)
+  title                        String
+  executiveSummary             String?
+  content                      Json
+  pdfStorageUrl                String?
+  contentHash                  String?
+  publishedAt                  DateTime?       @db.Timestamptz(3)
+  createdAt                    DateTime        @default(now()) @db.Timestamptz(3)
+  reportId                     String
+  report                       Report          @relation("ReportRevision_report", fields: [reportId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  reportArticle_reportRevision ReportArticle[] @relation("ReportArticle_reportRevision")
+  emailOutbox_reportRevision   EmailOutbox[]   @relation("EmailOutbox_reportRevision")
+
+  @@unique([reportId, revisionNumber])
+  @@index([status, publishedAt])
+  @@index([reportId])
+}
+
+model ReportArticle {
+  id               String         @id @default(cuid())
+  snapshot         Json?
+  section          String?
+  position         Int            @default(0)
+  relevanceScore   Decimal?       @db.Decimal(5, 2)
+  createdAt        DateTime       @default(now()) @db.Timestamptz(3)
+  reportRevisionId String
+  reportRevision   ReportRevision @relation("ReportArticle_reportRevision", fields: [reportRevisionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  articleId        String
+  article          Article        @relation("ReportArticle_article", fields: [articleId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  articleVersionId String
+  articleVersion   ArticleVersion @relation("ReportArticle_articleVersion", fields: [articleVersionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([reportRevisionId, articleId])
+  @@index([reportRevisionId])
+  @@index([articleId])
+  @@index([articleVersionId])
+}
+
+model EmailOutbox {
+  id                   String          @id @default(cuid())
+  recipient            String
+  subject              String
+  status               EmailStatus     @default(PENDING)
+  idempotencyKey       String          @unique
+  scheduledAt          DateTime?       @db.Timestamptz(3)
+  sentAt               DateTime?       @db.Timestamptz(3)
+  updatedAt            DateTime        @default(now()) @updatedAt @db.Timestamptz(3)
+  createdAt            DateTime        @default(now()) @db.Timestamptz(3)
+  reportRevisionId     String
+  reportRevision       ReportRevision  @relation("EmailOutbox_reportRevision", fields: [reportRevisionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  emailDelivery_outbox EmailDelivery[] @relation("EmailDelivery_outbox")
+
+  @@index([status, scheduledAt])
+  @@index([reportRevisionId])
+}
+
+model EmailDelivery {
+  id            String      @id @default(cuid())
+  attemptNumber Int
+  status        EmailStatus
+  messageId     String?
+  response      Json?
+  startedAt     DateTime?   @db.Timestamptz(3)
+  completedAt   DateTime?   @db.Timestamptz(3)
+  errorMessage  String?
+  createdAt     DateTime    @default(now()) @db.Timestamptz(3)
+  outboxId      String
+  outbox        EmailOutbox @relation("EmailDelivery_outbox", fields: [outboxId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([outboxId, attemptNumber])
+  @@index([outboxId])
+}
+
+model AppSetting {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  value       Json
+  description String?
+  updatedAt   DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+}
+
+model SystemEvent {
+  id         String   @id @default(cuid())
+  eventType  String
+  entityType String?
+  entityId   String?
+  severity   String   @default("INFO")
+  message    String
+  metadata   Json?
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([eventType, createdAt])
+}
