@@ -14,7 +14,9 @@ async function requestJson(url, headers, body, fetchImpl, timeoutMs) {
   })
   if (!response.ok) {
     const error = new Error('AI provider request failed')
-    error.retryable = response.status === 429 || response.status >= 500
+    // A 429 may indicate an exhausted token quota. An immediate retry cannot
+    // replenish that quota and only adds another rejected request.
+    error.retryable = response.status >= 500
     error.status = response.status
     const details = await response.json().catch(() => ({}))
     error.providerCode = details.error?.status || `HTTP_${response.status}`
@@ -122,12 +124,12 @@ export function groqProvider({ apiKey, model = 'openai/gpt-oss-120b', searchMode
         const researchPrompt = [
           'Search the web for reliable context about this specific India BFSI news story. Prioritize RBI or other official primary sources, then established financial publishers. Explain the relevant mechanism, definitions, evidence and any uncertainty.',
           'Return a concise research note, followed by a Sources list. Each source must be a markdown link with its exact full URL, and must be a page you actually found using browser search. Never invent a URL or claim.',
-          JSON.stringify({ title: story.title, summary: story.summary, publisher: story.publisher, publishedAt: story.publishedAt, category: story.categoryLabel, capturedText: story.sourceText })
+          JSON.stringify({ title: story.title, summary: story.summary, publisher: story.publisher, publishedAt: story.publishedAt, category: story.categoryLabel, capturedText: String(story.sourceText || '').slice(0, 5_000) })
         ].join('\n\n')
         const research = await boundedRequest(() => requestJson('https://api.groq.com/openai/v1/chat/completions', {
           authorization: `Bearer ${apiKey}`, 'content-type': 'application/json'
         }, {
-          model: searchModel, temperature: 1, max_completion_tokens: 3000, reasoning_effort: 'low',
+          model: searchModel, temperature: 1, max_completion_tokens: 1_600, reasoning_effort: 'low',
           tool_choice: 'required', tools: [{ type: 'browser_search' }],
           messages: [{ role: 'user', content: researchPrompt }]
         }, fetchImpl, Math.max(timeoutMs, 60_000)), fetchImpl, retryDelayMs)

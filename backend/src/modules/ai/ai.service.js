@@ -81,6 +81,8 @@ const promptFor = (operation, input) => [
 ].join('\n')
 
 export function aiService({ providers = [], ruleBased, onExecution = async () => {}, now = () => new Date() }) {
+  const groqRateLimitCooldownMs = 15 * 60_000
+  let groqRateLimitedUntil = 0
   async function execute(operation, input) {
     const schema = schemas[operation]
     if (!schema) throw new TypeError('Unsupported AI operation')
@@ -95,10 +97,19 @@ export function aiService({ providers = [], ruleBased, onExecution = async () =>
       let response
       let value
       try {
+        if (provider.provider === 'GROQ' && groqRateLimitedUntil > Date.now()) {
+          const error = new Error('Groq quota cooldown is active')
+          error.providerCode = 'RATE_LIMIT_COOLDOWN'
+          error.providerMessage = 'Groq was rate limited recently; retry after the cooldown.'
+          throw error
+        }
         response = await provider.generate({ operation, prompt })
         if (operation === 'readerReview' && !response.researchSources?.length) throw new Error('Grounded web research was not available for this story review')
         value = schema.parse(response.value)
       } catch (error) {
+        if (provider.provider === 'GROQ' && /429|RATE.?LIMIT|QUOTA|RESOURCE_EXHAUSTED/iu.test(`${error?.status || ''} ${error?.providerCode || ''} ${error?.providerMessage || ''}`)) {
+          groqRateLimitedUntil = Math.max(groqRateLimitedUntil, Date.now() + groqRateLimitCooldownMs)
+        }
         const status = error?.name === 'TimeoutError' || error?.name === 'AbortError' ? 'TIMEOUT' : 'FAILED'
         attempts.push({ provider: provider.provider, model: provider.model, status, failureCode: `${provider.provider}_${error?.providerCode || status}`, failureMessage: String(error?.providerMessage || '').slice(0, 300) || undefined, operation, fallbackUsed: true, requestHash, createdAt: now() })
         await onExecution({ ...attempts.at(-1), latencyMs: Date.now() - started })

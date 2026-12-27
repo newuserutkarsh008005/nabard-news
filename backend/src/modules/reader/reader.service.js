@@ -154,7 +154,11 @@ export function readerService({ dashboard, reports, repository, ai }) {
           keySignals: story.analysis?.keySignals || [], verifiedFacts, sourceText
         } })
         const value = { story, review: { ...review.value, researchSources: review.researchSources ?? [], researchFailureCode: review.researchFailureCode ?? null, researchFailureMessage: review.researchFailureMessage ?? null }, analysisProvider: review.provider }
-        if (review.researchSources?.length) reviewCache.set(id, { value, expiresAt: Date.now() + 6 * 60 * 60_000 })
+        const hasResearch = Boolean(review.researchSources?.length)
+        const rateLimited = /RATE.?LIMIT|RESOURCE_EXHAUSTED|HTTP_429/iu.test(review.researchFailureCode || '')
+        if (hasResearch || rateLimited) {
+          reviewCache.set(id, { value, expiresAt: Date.now() + (hasResearch ? 6 * 60 * 60_000 : 15 * 60_000) })
+        }
         if (reviewCache.size > 500) {
           for (const [key, item] of reviewCache) if (item.expiresAt <= Date.now()) reviewCache.delete(key)
           while (reviewCache.size > 500) reviewCache.delete(reviewCache.keys().next().value)
