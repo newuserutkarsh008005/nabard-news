@@ -30,7 +30,14 @@ const schema = z.object({
   BREVO_SENDER_NAME: z.string().trim().min(1).max(100).optional(),
   REPORT_RECIPIENT: z.string().trim().email().optional(),
   APPROVED_FEEDS: z.string().default('{}').transform((value, context) => {
-    try { return JSON.parse(value) } catch {
+    // Accept the shell-style single-quoted value used in .env templates when
+    // it is pasted directly into a GitHub Actions secret. The JSON itself
+    // remains strict and an empty value still fails validation.
+    const normalized = value.trim()
+    const json = normalized.startsWith("'") && normalized.endsWith("'")
+      ? normalized.slice(1, -1)
+      : normalized
+    try { return JSON.parse(json) } catch {
       context.addIssue({ code: 'custom', message: 'invalid JSON' })
       return z.NEVER
     }
