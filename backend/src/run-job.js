@@ -65,10 +65,17 @@ async function main() {
 main().catch(error => {
   const causeCode = typeof error?.code === 'string' && /^[A-Z0-9_]{1,32}$/.test(error.code) ? error.code : undefined
   const causeName = typeof error?.name === 'string' && /^[A-Za-z][A-Za-z0-9]{0,47}$/.test(error.name) ? error.name : undefined
+  // Config validation errors contain field names only; avoid logging arbitrary
+  // database/provider error messages that could include connection details.
+  const safeConfigMessage = typeof error?.message === 'string'
+    && /^Invalid configuration fields: [A-Z0-9_, ]+$/.test(error.message)
+    ? error.message
+    : undefined
   console.error(JSON.stringify({
     code: error instanceof DomainError ? error.code : 'JOB_FAILED',
     ...(!(error instanceof DomainError) && causeCode && { causeCode }),
-    ...(!(error instanceof DomainError) && causeName && { causeName })
+    ...(!(error instanceof DomainError) && causeName && { causeName }),
+    ...(safeConfigMessage && { detail: safeConfigMessage })
   }))
   process.exitCode = 1
 })
