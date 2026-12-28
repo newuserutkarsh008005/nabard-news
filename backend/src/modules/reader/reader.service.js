@@ -134,6 +134,7 @@ export function readerService({ dashboard, reports, repository, ai }) {
         if (!article?.canonicalUrl) throw new DomainError('MISSING_RESOURCE')
         const verifiedFacts = (development.fact_development ?? []).filter(item => item.status === 'VERIFIED').map(item => item.statement)
         const version = article.articleVersion_article?.[0]
+        const savedReview = version ? await repository.review(id, version.id) : null
         const permission = article.source?.contentPermission
         const sourceText = permission === 'FULL_CONTENT_ALLOWED'
           ? String(version?.content || '').slice(0, 12_000)
@@ -147,18 +148,16 @@ export function readerService({ dashboard, reports, repository, ai }) {
           relevanceScore: Number(development.relevanceScore ?? 0), categoryLabel: development.isRegulatory ? 'Regulatory' : development.primaryCategory?.name || 'BFSI',
           analysis: development.analystAnalysis || null
         }
-        const review = await ai.execute('readerReview', { story: {
+        const generated = savedReview ? null : await ai.execute('readerReview', { story: {
           title: story.title, summary: story.description, publisher: story.source,
           technicalAnalysis: story.analysis?.technicalAnalysis || '',
           financialAnalysis: story.analysis?.financialAnalysis || '',
           keySignals: story.analysis?.keySignals || [], verifiedFacts, sourceText
         } })
-        const value = { story, review: { ...review.value, researchSources: review.researchSources ?? [], researchFailureCode: review.researchFailureCode ?? null, researchFailureMessage: review.researchFailureMessage ?? null }, analysisProvider: review.provider }
-        const hasResearch = Boolean(review.researchSources?.length)
-        const rateLimited = /RATE.?LIMIT|RESOURCE_EXHAUSTED|HTTP_429/iu.test(review.researchFailureCode || '')
-        if (hasResearch || rateLimited) {
-          reviewCache.set(id, { value, expiresAt: Date.now() + (hasResearch ? 6 * 60 * 60_000 : 15 * 60_000) })
-        }
+        const review = savedReview?.content ?? { ...generated.value, researchSources: generated.researchSources ?? [], researchFailureCode: generated.researchFailureCode ?? null, researchFailureMessage: generated.researchFailureMessage ?? null }
+        if (generated && version) await repository.saveReview({ developmentId: id, articleVersionId: version.id, content: review, provider: generated.provider, model: generated.model ?? null })
+        const value = { story, review, analysisProvider: savedReview?.provider ?? generated?.provider }
+        reviewCache.set(id, { value, expiresAt: Date.now() + 6 * 60 * 60_000 })
         if (reviewCache.size > 500) {
           for (const [key, item] of reviewCache) if (item.expiresAt <= Date.now()) reviewCache.delete(key)
           while (reviewCache.size > 500) reviewCache.delete(reviewCache.keys().next().value)

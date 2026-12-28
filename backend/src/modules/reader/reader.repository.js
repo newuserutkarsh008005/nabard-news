@@ -1,5 +1,15 @@
 export function readerRepository(client) {
   return {
+    async review(developmentId, articleVersionId) {
+      return client.readerReview.findUnique({ where: { developmentId_articleVersionId: { developmentId, articleVersionId } } })
+    },
+    async saveReview({ developmentId, articleVersionId, content, provider, model }) {
+      return client.readerReview.upsert({
+        where: { developmentId_articleVersionId: { developmentId, articleVersionId } },
+        create: { developmentId, articleVersionId, content, provider, model },
+        update: { content, provider, model }
+      })
+    },
     preferences(readerKeyHash) {
       return client.readerFeedback.findMany({
         where: { readerKeyHash }, orderBy: { createdAt: 'desc' }, take: 100,

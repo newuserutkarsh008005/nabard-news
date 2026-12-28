@@ -242,6 +242,7 @@ model ArticleVersion {
   factEvidence_articleVersion            FactEvidence[]            @relation("FactEvidence_articleVersion")
   regulatoryStatusHistory_articleVersion RegulatoryStatusHistory[] @relation("RegulatoryStatusHistory_articleVersion")
   reportArticle_articleVersion           ReportArticle[]           @relation("ReportArticle_articleVersion")
+  readerReview_articleVersion            ReaderReview[]             @relation("ReaderReview_articleVersion")
 
   @@unique([articleId, versionNumber])
   @@unique([id, articleId])
@@ -331,6 +332,7 @@ model Development {
   fact_development               Fact[]               @relation("Fact_development")
   regulatoryUpdate_development   RegulatoryUpdate[]   @relation("RegulatoryUpdate_development")
   readerFeedback_development     ReaderFeedback[]     @relation("ReaderFeedback_development")
+  readerReview_development       ReaderReview[]       @relation("ReaderReview_development")
 
   @@index([status, relevanceScore])
   @@index([primaryCategoryId])
@@ -716,4 +718,20 @@ model SystemEvent {
   createdAt  DateTime @default(now()) @db.Timestamptz(3)
 
   @@index([eventType, createdAt])
+}
+
+model ReaderReview {
+  id              String         @id @default(cuid())
+  content         Json
+  provider        String         @db.VarChar(32)
+  model           String?        @db.VarChar(128)
+  createdAt       DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime       @default(now()) @updatedAt @db.Timestamptz(3)
+  developmentId   String
+  articleVersionId String
+  development     Development   @relation("ReaderReview_development", fields: [developmentId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+  articleVersion  ArticleVersion @relation("ReaderReview_articleVersion", fields: [articleVersionId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+
+  @@unique([developmentId, articleVersionId])
+  @@index([updatedAt])
 }

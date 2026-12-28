@@ -16,7 +16,7 @@ const schemas = {
     executiveSummary: z.string().min(1).max(1600), technicalAnalysis: z.string().min(1).max(2400),
     financialAnalysis: z.string().min(1).max(2400), keySignals: z.array(z.string().min(1).max(400)).max(6),
     limitations: z.array(z.string().min(1).max(400)).max(6),
-    storyAnalyses: z.array(z.object({ storyId: z.string().min(1).max(256), sourceUrl: z.string().url().max(2048), technicalAnalysis: z.string().min(1).max(1800), financialAnalysis: z.string().min(1).max(1800), keySignals: z.array(z.string().min(1).max(300)).max(3), limitations: z.array(z.string().min(1).max(300)).max(3) }).strict()).max(40)
+    storyAnalyses: z.array(z.object({ storyId: z.string().min(1).max(256), sourceUrl: z.string().url().max(2048), technicalAnalysis: z.string().min(1).max(1800), financialAnalysis: z.string().min(1).max(1800), keySignals: z.array(z.string().min(1).max(300)).max(3), limitations: z.array(z.string().min(1).max(300)).max(3), explanationPoints: z.array(z.string().min(1).max(350)).max(4).optional(), reportedResults: z.array(z.string().min(1).max(300)).max(3).optional(), potentialImplications: z.array(z.string().min(1).max(300)).max(3).optional() }).strict()).max(40)
   }).strict(),
   analyze: z.object({ themes: z.array(z.string().min(1).max(240)).max(20), uncertainties: z.array(z.string().min(1).max(240)).max(20) }).strict(),
   readerRanking: z.object({ rankings: z.array(z.object({ storyId: z.string().min(1).max(256), fitScore: z.number().min(0).max(100), reason: z.string().min(1).max(240) }).strict()).max(40) }).strict(),
@@ -36,7 +36,7 @@ const schemaDescriptions = {
   classify: { categories: ['string'], entities: ['string'], explanation: 'string' },
   extractFacts: { facts: [{ statement: 'string', subject: 'string|null', predicate: 'string|null', objectValue: 'string|null', numericValue: 'decimal string|null', unit: 'string|null', currency: 'string|null' }] },
   verifyFact: { sector: 'BANKING|FINANCE|SUPERVISION|INSURANCE|REGULATORY|OUT_OF_SCOPE', outcome: 'SUPPORTS|CONTRADICTS|CONFLICTING|INSUFFICIENT', confidence: 'number 0..100', reason: 'string', assessments: [{ evidenceId: 'existing evidence ID', outcome: 'SUPPORTS|CONTRADICTS|UNCLEAR', reason: 'string' }] },
-  reportAnalysis: { executiveSummary: 'string', technicalAnalysis: 'string', financialAnalysis: 'string', keySignals: ['string'], limitations: ['string'], storyAnalyses: [{ storyId: 'exact storyId from supplied story', sourceUrl: 'exact sourceUrl from supplied story', technicalAnalysis: 'string', financialAnalysis: 'string', keySignals: ['string'], limitations: ['string'] }] },
+  reportAnalysis: { executiveSummary: 'string', technicalAnalysis: 'string', financialAnalysis: 'string', keySignals: ['string'], limitations: ['string'], storyAnalyses: [{ storyId: 'exact storyId from supplied story', sourceUrl: 'exact sourceUrl from supplied story', technicalAnalysis: 'string', financialAnalysis: 'string', keySignals: ['string'], limitations: ['string'], explanationPoints: ['short source-grounded points'], reportedResults: ['completed outcomes explicitly supported by the source'], potentialImplications: ['clearly conditional possibilities supported by the source'] }] },
   analyze: { themes: ['string'], uncertainties: ['string'] },
   readerRanking: { rankings: [{ storyId: 'exact storyId from supplied stories', fitScore: 'number 0..100', reason: 'brief match to the reader profile' }] },
   readerReview: { plainExplanation: 'clear explanation', detailedBullets: ['5 to 8 bullets, around 200 words combined'], example: 'optional clearly hypothetical example|null', applications: ['reported or context-supported practical application'], reportedResults: ['confirmed result'], relatedFacts: [{ statement: 'additional detail from captured source or cited online research', evidenceExcerpt: 'short supporting excerpt' }], potentialImplications: ['clearly labelled possible implication'], coverageNote: 'limits and uncertainty', illustration: { caption: 'conceptual, distinguishes reported facts from implications', stages: [{ label: 'short stage label', detail: 'short detail' }] } }
@@ -47,9 +47,11 @@ const promptFor = (operation, input) => [
   'Return one JSON object only. Do not add facts that are not explicitly present.',
   ...(operation === 'reportAnalysis' ? [
     'Write a concise, skeptical BFSI analyst brief using only the supplied report stories and verified facts.',
+    'Use direct, specific prose. Avoid generic filler, repeated boilerplate, and references to AI or model availability.',
     'Separate source-reported events from analysis. Do not infer missing figures, dates, decisions, market prices, or outcomes.',
     'In technicalAnalysis discuss sector, operating, regulatory, or balance-sheet mechanics only when the source supports them.',
     'In financialAnalysis discuss quantified impact only when supplied; otherwise say the material does not quantify it.',
+    'For each story, provide up to four concrete explanationPoints. Put completed outcomes in reportedResults only when explicitly established by the supplied material. Put possible effects in potentialImplications and phrase them conditionally. Use empty arrays when unsupported.',
     'Do not present chart-based technical indicators unless time-series price data is supplied. State material coverage limitations.'
     ,'Return one storyAnalyses entry for every supplied story, copying its exact storyId and sourceUrl. For each entry, explain that story’s technical/sector mechanics and financial implications separately; explicitly state what is not quantified or cannot be concluded. Do not reuse report-wide analysis as a substitute for per-story analysis.'
   ] : []),

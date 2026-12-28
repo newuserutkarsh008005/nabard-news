@@ -41,7 +41,7 @@ export async function readerRoutes(app) {
     throttle(request)
     const report = await app.services.reader.reports.get(request.params.revisionId)
     const pdf = await app.services.pdf.render(report)
-    return output(request, { filename: `bfsi-report-rev-${report.revisionNumber}.pdf`, contentType: pdf.contentType, sha256: pdf.sha256, base64: pdf.buffer.toString('base64') })
+    return output(request, { filename: pdf.filename, contentType: pdf.contentType, sha256: pdf.sha256, base64: pdf.buffer.toString('base64') })
   })
   app.post('/api/v1/public/reader/ratings', async request => {
     throttle(request, { max: 30, windowMs: 3_600_000 })

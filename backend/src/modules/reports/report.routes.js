@@ -30,7 +30,7 @@ export async function reportRoutes(app, { privateAccessToken }) {
   app.get('/api/v1/reports/:revisionId/pdf', { preHandler: before }, async (request, reply) => {
     const report = await app.services.reportRead.get(request.params.revisionId)
     const pdf = await app.services.pdf.render(report)
-    return reply.send(success(request, { filename: `bfsi-report-rev-${report.revisionNumber}.pdf`, contentType: pdf.contentType, sha256: pdf.sha256, base64: pdf.buffer.toString('base64') }))
+    return reply.send(success(request, { filename: pdf.filename, contentType: pdf.contentType, sha256: pdf.sha256, base64: pdf.buffer.toString('base64') }))
   })
   app.post('/api/v1/reports/prepare/:type', { preHandler: before }, async (request, reply) => {
     const type = parseInput(z.enum(['DAILY', 'WEEKLY']), request.params.type)
